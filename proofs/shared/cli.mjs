@@ -4,7 +4,7 @@
 // descriptor.
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 import {
   check,
@@ -63,6 +63,29 @@ export function cliFor(given, work, version) {
   );
   const [command, prefix] = npmCliCommand(dir);
   return makeCli(command, prefix);
+}
+
+/**
+ * DEVELOPER SWITCH, NOT FOR CI. NIGHTSIDE_PROOFS_DEV_BIN_DIR names a folder
+ * holding `nightside` and `nightside-drop` binaries (for example a local
+ * build), which a proof that honours it uses instead of installing the
+ * published packages. A run with it set is a rehearsal: it says nothing
+ * about any published package. No workflow sets it. Returns the absolute
+ * folder, or undefined when it is not set.
+ */
+export const DEV_BIN_DIR_VARIABLE = "NIGHTSIDE_PROOFS_DEV_BIN_DIR";
+export function devBinDir() {
+  const value = process.env[DEV_BIN_DIR_VARIABLE];
+  if (value === undefined || value === "") {
+    return undefined;
+  }
+  const dir = resolve(value);
+  for (const name of ["nightside", "nightside-drop"]) {
+    if (!existsSync(join(dir, name))) {
+      fail(`${DEV_BIN_DIR_VARIABLE} is set to ${dir}, which has no ${name}`);
+    }
+  }
+  return dir;
 }
 
 /** `nightside init` into `dir`; returns the key file path. */

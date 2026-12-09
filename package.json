@@ -8,7 +8,8 @@
     "install-roundtrip": "node proofs/install/roundtrip.mjs",
     "release-archive": "node proofs/install/release-archive.mjs",
     "libraries": "node proofs/libraries/run.mjs",
-    "browsers": "node proofs/browsers/run.mjs"
+    "browsers": "node proofs/browsers/run.mjs",
+    "onion": "node proofs/onion/run.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2"

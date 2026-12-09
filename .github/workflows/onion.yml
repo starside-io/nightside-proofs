@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# The onion proof: a sender whose client runs no script reaches a drop only
+# through a real Tor onion service, hands it messages sealed on the
+# sender's own machine (paste, file and the CLI), and the owner reads them
+# back through Tor (proofs/onion/run.mjs). Needs Nightside 0.2 or later.
+
+name: onion
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nightside version under test (0.2.0 or later)"
+        required: true
+        type: string
+  schedule:
+    - cron: "17 6 * * 1"
+  repository_dispatch:
+    types: [nightside-release]
+
+permissions:
+  contents: read
+
+env:
+  # The version the weekly run tests. Empty until a 0.2 version is
+  # published: while it is empty, the scheduled run does nothing. Set it
+  # here, and only here, to turn the weekly run on.
+  ONION_SCHEDULED_VERSION: ""
+
+jobs:
+  version:
+    name: version under test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - name: Pick the version, or nothing to do
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          GIVEN: ${{ inputs.version || github.event.client_payload.version || '' }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            version="$ONION_SCHEDULED_VERSION"
+          else
+            version="$GIVEN"
+          fi
+          if [ -z "$version" ]; then
+            echo "::notice::No version to test: ONION_SCHEDULED_VERSION is empty until a 0.2 version is published. Nothing to do."
+            exit 0
+          fi
+          if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The version under test is not a version number."
+            exit 1
+          fi
+          if [ "${BASH_REMATCH[1]}" -eq 0 ] && [ "${BASH_REMATCH[2]}" -lt 2 ]; then
+            echo "::notice::${version} is older than 0.2, which brought --no-script, --armor and --tor-proxy. Nothing to do."
+            exit 0
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  onion:
+    name: no-script sender through a Tor onion service
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # One value used everywhere. The script refuses anything that is not
+      # a version number before using it.
+      NIGHTSIDE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install tor from Ubuntu's archive, without starting its system service
+        run: |
+          # policy-rc.d exit 101 tells the package scripts not to start the
+          # service; the proof runs its own two Tor instances as this user.
+          echo 'exit 101' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+          sudo chmod 0755 /usr/sbin/policy-rc.d
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tor
+          sudo rm /usr/sbin/policy-rc.d
+          for unit in tor.service tor@default.service; do
+            if systemctl is-active --quiet "$unit"; then
+              echo "stopping the system service $unit, which the proof does not use"
+              sudo systemctl stop "$unit"
+            fi
+          done
+          command -v tor
+          tor --version
+
+      - name: A temp folder for this run
+        run: echo "PROOF_TMP=${RUNNER_TEMP}/proofs" >> "$GITHUB_ENV"
+
+      - name: Paste, file and CLI through a real onion service, read back through Tor
+        run: node proofs/onion/run.mjs
+
+      - name: Keep the Tor and drop logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onion-logs
+          path: ${{ runner.temp }}/proofs/onion-*/logs/
+          if-no-files-found: warn
+          retention-days: 14

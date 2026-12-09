@@ -12,7 +12,7 @@ on:
       version:
         description: "Nightside version under test"
         required: false
-        default: "0.1.0"
+        default: "0.2.0"
         type: string
   schedule:
     - cron: "17 5 * * 1"
@@ -25,7 +25,7 @@ permissions:
 env:
   # One value used everywhere. The scripts refuse anything that is not a
   # version number before using it.
-  NIGHTSIDE_VERSION: ${{ inputs.version || github.event.client_payload.version || '0.1.0' }}
+  NIGHTSIDE_VERSION: ${{ inputs.version || github.event.client_payload.version || '0.2.0' }}
 
 jobs:
   install:

@@ -26,18 +26,24 @@ Never a path into the Nightside source tree, never a git dependency. The one exc
 | [browsers](proofs/browsers/) | `<nightside-form>`, served as the package's one-file script and wasm with the SRI integrity from `dist/nightside-form.json`, seals and sends in a real browser to a drop over TLS; the owner reads the message back with `@starside-io/nightside` and it equals what was typed, sender details and attached file included. The page talks only to its own origin and the drop's; no cookies, localStorage, sessionStorage, IndexedDB or Cache API entries remain; a wrong `fingerprint` attribute is refused with no POST; a tampered wasm file is refused with no POST; the drop's store never holds plaintext. | `@starside-io/nightside-form`, `@starside-io/nightside-drop`, `@starside-io/nightside`, `@starside-io/nightside-cli` | `ubuntu-24.04` with Chromium, Firefox and WebKit through Playwright |
 | [onion](proofs/onion/) | Nightside 0.2: a sender whose client runs no script reaches a drop only through a real Tor v3 onion service, hands it three messages sealed on the sender's own machine (an armor block pasted as the form posts it, a binary `.nightside` file, and `nightside send --tor-proxy`), and the owner reads all three back through Tor with `nightside inbox --tor-proxy`, byte for byte. The no-script page carries no script, no inline handler, nothing loaded, no URL off its own origin, the exact H20 header fields and no cookie; the descriptor fetched through Tor matches the owner's fingerprint; `send` to the onion address without `--tor-proxy` fails and the store gains nothing; the drop listens on loopback only and its store never holds plaintext. See [the onion proof](#the-onion-proof) for what it does not show. | `@starside-io/nightside-cli`, the image `ghcr.io/starside-io/nightside-drop` (else `cargo install nightside-drop`), Ubuntu's `tor` | `ubuntu-24.04` |
 
-Each workflow in `.github/workflows/` runs on `workflow_dispatch` (input `version`), weekly on Monday, and on a `repository_dispatch` of type `nightside-release` whose `client_payload.version` names the version to test. In `install`, `libraries` and `browsers` the input and the weekly run default to `0.1.0`. `onion` has no default: its `workflow_dispatch` input is required, its weekly run does nothing while `ONION_SCHEDULED_VERSION` at the top of `onion.yml` is empty, and any version older than 0.2 is skipped with a notice. The version under test is one value used everywhere; the scripts refuse anything that is not a version number. No secrets are needed: the release proof's attestation check uses the workflow's own read-only token.
+Each workflow in `.github/workflows/` runs on `workflow_dispatch` (input `version`), weekly on Monday, and on a `repository_dispatch` of type `nightside-release` whose `client_payload.version` names the version to test. In `install`, `libraries` and `browsers` the input and the weekly run default to `0.2.0`. In `onion` the `workflow_dispatch` input is required, the weekly run tests `ONION_SCHEDULED_VERSION` at the top of `onion.yml` (`0.2.0`; empty means the weekly run does nothing), and any version older than 0.2 is skipped with a notice. The version under test is one value used everywhere; the scripts refuse anything that is not a version number. No secrets are needed: the release proof's attestation check uses the workflow's own read-only token.
 
 ## Status
 
-None of the workflows has run in CI yet: they run once this repository is pushed. Until then, what is known is what ran on one Apple Silicon Mac (macOS, arm64, Node 26 and Node 24):
+Nightside 0.2.0 was published on 9 December 2026. Against the published 0.2.0, all four workflows passed on GitHub runners on 9 and 10 December 2026:
 
-| Proof | Run locally | Not run yet |
+| Proof | Against 0.2.0 (9 and 10 December 2026) | Earlier versions |
 |---|---|---|
-| install | Homebrew, npm (global install into a temp prefix), cargo (`cargo +1.94.0 install --root` into a temp folder) and the release archive (`aarch64-apple-darwin`, `SHA256SUMS`, `gh attestation verify`): all passed | every cell that is not macOS arm64: Linux x64 and arm64, macOS x64, Windows x64 and arm64, and Homebrew on Linux |
-| libraries | Node 26 (CLI from npm) and Node 24 (CLI from Homebrew): passed | Node 22 anywhere; every OS but macOS arm64 |
-| browsers | Chromium, Firefox and WebKit on macOS: passed | all three on `ubuntu-24.04`, where CI runs them |
-| onion | Written, not run: it needs a published 0.2 version. A rehearsal without Tor, with locally built binaries, passed (see [the onion proof](#the-onion-proof)); it proves nothing about published packages or Tor | everything: the published CLI, image and crate, both Tor instances, the onion service, curl through SOCKS, `send` and `inbox` with `--tor-proxy` |
+| install | Passed, 21 of 21 cells: npm, Cargo and the release archive on `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `macos-15-intel`, `windows-2022` and `windows-11-arm`; Homebrew on `macos-15`, `macos-15-intel` and `ubuntu-24.04` | Passed against 0.1.0 |
+| libraries | Passed, 12 of 12: the same six systems, Node 22 and Node 26 | Passed against 0.1.0 and 0.2.0-rc.1 |
+| browsers | Passed, 3 of 3: Chromium, Firefox and WebKit | Passed against 0.1.0 and 0.2.0-rc.1 |
+| onion | Passed, through a real Tor onion service. The drop came from `cargo install nightside-drop`, because the container image package `ghcr.io/starside-io/nightside-drop` was still private, so the image path has not been exercised | Passed against 0.2.0-rc.1 |
+
+Not shown by any proof:
+
+- Tor Browser itself: see the [manual checklist](#tor-browser-checklist-by-hand).
+- A real domain with real TLS on the open internet: the proofs use loopback, a throwaway CA and an onion service.
+- The published container image `ghcr.io/starside-io/nightside-drop`.
 
 ## TLS on loopback
 
@@ -100,11 +106,11 @@ npm commands in the scripts run with `NPM_CONFIG_USERCONFIG` pointed at the null
 node proofs/install/roundtrip.mjs
 
 # a specific binary, for example an npm global install into a temp prefix
-NPM_CONFIG_USERCONFIG=/dev/null npm install -g --prefix "$PWD/tmp/npm-prefix" @starside-io/nightside-cli@0.1.0
+NPM_CONFIG_USERCONFIG=/dev/null npm install -g --prefix "$PWD/tmp/npm-prefix" @starside-io/nightside-cli@0.2.0
 node proofs/install/roundtrip.mjs --bin "$PWD/tmp/npm-prefix/bin/nightside" --channel npm
 
 # cargo into a temp root
-cargo +1.94.0 install nightside-cli --version 0.1.0 --locked --root "$PWD/tmp/cargo-root"
+cargo +1.94.0 install nightside-cli --version 0.2.0 --locked --root "$PWD/tmp/cargo-root"
 node proofs/install/roundtrip.mjs --bin "$PWD/tmp/cargo-root/bin/nightside" --channel cargo
 
 # the GitHub release archive for this machine (needs gh, logged in or GH_TOKEN)

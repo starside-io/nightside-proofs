@@ -23,10 +23,9 @@ permissions:
   contents: read
 
 env:
-  # The version the weekly run tests. Empty until a 0.2 version is
-  # published: while it is empty, the scheduled run does nothing. Set it
-  # here, and only here, to turn the weekly run on.
-  ONION_SCHEDULED_VERSION: ""
+  # The version the weekly run tests, set here and only here. While it is
+  # empty, the scheduled run does nothing.
+  ONION_SCHEDULED_VERSION: "0.2.0"
 
 jobs:
   version:
@@ -48,7 +47,7 @@ jobs:
             version="$GIVEN"
           fi
           if [ -z "$version" ]; then
-            echo "::notice::No version to test: ONION_SCHEDULED_VERSION is empty until a 0.2 version is published. Nothing to do."
+            echo "::notice::No version to test: ONION_SCHEDULED_VERSION is empty. Nothing to do."
             exit 0
           fi
           if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then

@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# The install proof: every published channel of the nightside CLI, on every
+# OS the release targets, must print `nightside <version>` and pass an
+# offline seal and open round trip (proofs/install/roundtrip.mjs).
+
+name: install
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nightside version under test"
+        required: false
+        default: "0.1.0"
+        type: string
+  schedule:
+    - cron: "17 5 * * 1"
+  repository_dispatch:
+    types: [nightside-release]
+
+permissions:
+  contents: read
+
+env:
+  # One value used everywhere. The scripts refuse anything that is not a
+  # version number before using it.
+  NIGHTSIDE_VERSION: ${{ inputs.version || github.event.client_payload.version || '0.1.0' }}
+
+jobs:
+  install:
+    name: ${{ matrix.channel }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022, windows-11-arm]
+        channel: [npm, cargo, homebrew, release]
+        exclude:
+          # Homebrew: macOS, and Linux x64 through Homebrew on Linux.
+          - os: ubuntu-24.04-arm
+            channel: homebrew
+          - os: windows-2022
+            channel: homebrew
+          - os: windows-11-arm
+            channel: homebrew
+    defaults:
+      run:
+        shell: bash
+    env:
+      CHANNEL: ${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install with npm
+        if: matrix.channel == 'npm'
+        run: |
+          npm install -g "@starside-io/nightside-cli@${NIGHTSIDE_VERSION}"
+          prefix="$(npm prefix -g)"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            bin="${prefix}\\nightside.cmd"
+          else
+            bin="${prefix}/bin/nightside"
+          fi
+          echo "NIGHTSIDE_BIN=${bin}" >> "$GITHUB_ENV"
+
+      - name: Install Rust 1.94.0 with rustup
+        if: matrix.channel == 'cargo'
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            echo "rustup is not on this runner; installing it from rustup.rs"
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              case "$RUNNER_ARCH" in
+                ARM64) triple=aarch64-pc-windows-msvc ;;
+                *) triple=x86_64-pc-windows-msvc ;;
+              esac
+              curl --proto '=https' --tlsv1.2 -sSfLo "$RUNNER_TEMP/rustup-init.exe" "https://static.rust-lang.org/rustup/dist/${triple}/rustup-init.exe"
+              "$RUNNER_TEMP/rustup-init.exe" -y --profile minimal --default-toolchain none
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install 1.94.0 --profile minimal
+          cargo +1.94.0 --version
+
+      - name: Install with cargo
+        if: matrix.channel == 'cargo'
+        run: |
+          root="$RUNNER_TEMP/cargo-root"
+          cargo +1.94.0 install nightside-cli --version "$NIGHTSIDE_VERSION" --locked --root "$root"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "NIGHTSIDE_BIN=${root}/bin/nightside.exe" >> "$GITHUB_ENV"
+          else
+            echo "NIGHTSIDE_BIN=${root}/bin/nightside" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install with Homebrew
+        if: matrix.channel == 'homebrew'
+        env:
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
+        run: |
+          if ! command -v brew >/dev/null 2>&1; then
+            if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+              eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+            else
+              echo "Homebrew is not on this runner" >&2
+              exit 1
+            fi
+          fi
+          brew install starside-io/tap/nightside
+          echo "Homebrew installed: $(brew list --versions nightside)"
+          echo "NIGHTSIDE_BIN=$(brew --prefix)/bin/nightside" >> "$GITHUB_ENV"
+
+      - name: Round trip
+        if: matrix.channel != 'release'
+        run: node proofs/install/roundtrip.mjs --bin "$NIGHTSIDE_BIN" --channel "$CHANNEL"
+
+      - name: GitHub release archive, SHA256SUMS, attestation and round trip
+        if: matrix.channel == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node proofs/install/release-archive.mjs

@@ -1,0 +1,16 @@
+{
+  "name": "nightside-proofs",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0 OR MIT",
+  "description": "Proofs that the published Nightside packages work in real situations",
+  "scripts": {
+    "install-roundtrip": "node proofs/install/roundtrip.mjs",
+    "release-archive": "node proofs/install/release-archive.mjs",
+    "libraries": "node proofs/libraries/run.mjs",
+    "browsers": "node proofs/browsers/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

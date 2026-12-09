@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# The browsers proof: <nightside-form> from the npm package, served with its
+# published SRI integrity, seals and sends in Chromium, Firefox and WebKit
+# to a drop over TLS on loopback, and the owner reads the message back
+# (proofs/browsers/run.mjs).
+
+name: browsers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nightside version under test"
+        required: false
+        default: "0.1.0"
+        type: string
+  schedule:
+    - cron: "57 5 * * 1"
+  repository_dispatch:
+    types: [nightside-release]
+
+permissions:
+  contents: read
+
+env:
+  # One value used everywhere. The scripts refuse anything that is not a
+  # version number before using it.
+  NIGHTSIDE_VERSION: ${{ inputs.version || github.event.client_payload.version || '0.1.0' }}
+
+jobs:
+  browsers:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install Playwright (this repository's only dev dependency)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install the browser and its system libraries
+        run: npx --no-install playwright install --with-deps "$BROWSER"
+
+      - name: Form in the browser, drop over TLS, read back
+        run: node proofs/browsers/run.mjs --browsers "$BROWSER"

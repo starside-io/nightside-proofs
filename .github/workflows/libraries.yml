@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# The libraries proof: the four npm libraries, installed from the registry
+# into a clean project with --ignore-scripts, run a full drop round trip
+# over TLS on loopback in Node, and interoperate with the CLI from npm
+# (proofs/libraries/run.mjs).
+
+name: libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nightside version under test"
+        required: false
+        default: "0.1.0"
+        type: string
+  schedule:
+    - cron: "37 5 * * 1"
+  repository_dispatch:
+    types: [nightside-release]
+
+permissions:
+  contents: read
+
+env:
+  # One value used everywhere. The scripts refuse anything that is not a
+  # version number before using it.
+  NIGHTSIDE_VERSION: ${{ inputs.version || github.event.client_payload.version || '0.1.0' }}
+
+jobs:
+  libraries:
+    name: node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022, windows-11-arm]
+        # The packages declare no engines field; 22 and 26 are the LTS lines.
+        node: ["22", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+
+      - name: Libraries round trip and CLI cross check
+        run: node proofs/libraries/run.mjs

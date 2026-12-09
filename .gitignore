@@ -1,0 +1,4 @@
+node_modules/
+tmp/
+test-results/
+.DS_Store

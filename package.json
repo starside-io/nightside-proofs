@@ -10,7 +10,8 @@
     "libraries": "node proofs/libraries/run.mjs",
     "browsers": "node proofs/browsers/run.mjs",
     "onion": "node proofs/onion/run.mjs",
-    "flaky": "node proofs/flaky/run.mjs"
+    "flaky": "node proofs/flaky/run.mjs",
+    "reply": "node proofs/reply/run.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2"

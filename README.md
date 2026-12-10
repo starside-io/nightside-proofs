@@ -26,8 +26,9 @@ Never a path into the Nightside source tree, never a git dependency. The one exc
 | [browsers](proofs/browsers/) | `<nightside-form>`, served as the package's one-file script and wasm with the SRI integrity from `dist/nightside-form.json`, seals and sends in a real browser to a drop over TLS; the owner reads the message back with `@starside-io/nightside` and it equals what was typed, sender details and attached file included. The page talks only to its own origin and the drop's; no cookies, localStorage, sessionStorage, IndexedDB or Cache API entries remain; a wrong `fingerprint` attribute is refused with no POST; a tampered wasm file is refused with no POST; the drop's store never holds plaintext. | `@starside-io/nightside-form`, `@starside-io/nightside-drop`, `@starside-io/nightside`, `@starside-io/nightside-cli` | `ubuntu-24.04` with Chromium, Firefox and WebKit through Playwright |
 | [onion](proofs/onion/) | Nightside 0.2: a sender whose client runs no script reaches a drop only through a real Tor v3 onion service, hands it three messages sealed on the sender's own machine (an armor block pasted as the form posts it, a binary `.nightside` file, and `nightside send --tor-proxy`), and the owner reads all three back through Tor with `nightside inbox --tor-proxy`, byte for byte. The no-script page carries no script, no inline handler, nothing loaded, no URL off its own origin, the exact H20 header fields and no cookie; the descriptor fetched through Tor matches the owner's fingerprint; `send` to the onion address without `--tor-proxy` fails and the store gains nothing; the drop listens on loopback only and its store never holds plaintext. See [the onion proof](#the-onion-proof) for what it does not show. | `@starside-io/nightside-cli`, the image `ghcr.io/starside-io/nightside-drop` (else `cargo install nightside-drop`), Ubuntu's `tor` | `ubuntu-24.04` |
 | [flaky](proofs/flaky/) | Nightside 0.3: a 1 GiB file goes from `nightside send` to the drop through a fault-injecting proxy (resets, truncated answers, stalls, latency, a throughput cap, windows where every connection is refused). The sender is killed outright twice and `nightside send --resume` runs until done: the same envelope id every time, the sealed file never written again, one message on the drop, the state directory empty after. `nightside inbox` reads it back through a second proxy with the same faults, rerun until done: SHA-256 and size equal to the source. The store holds no sample of the plaintext, and peak resident memory of every sender and receiver run stays under 256 MiB. Then 64 MiB through the four npm libraries (`sealStream`, `createUpload` and `send()` again after failures; `readMessage` chunk by chunk), WebAssembly memory under 8 MiB, and cross checks library to CLI and CLI to library, all through the proxy. See [the flaky proof](#the-flaky-proof). | `@starside-io/nightside-cli`, the image `ghcr.io/starside-io/nightside-drop` (else `cargo install nightside-drop`), the four libraries | `ubuntu-24.04` |
+| [reply](proofs/reply/) | Nightside 0.4: a sender who knows only `tips@example.test` sends with `nightside send --doh`, where the domain has no website, only the TXT record that `nightside descriptor --print-dns` printed (served by a local DNS over HTTPS stand-in), pointing at a drop on another origin. One TXT query and nothing else for the domain; the descriptor from the drop's origin. `nightside receipt` says held; the owner runs `inbox` and `reply`; a fresh sender folder with only the ten words and the address gets acknowledged and the reply, verified, byte for byte. One word changed gets nothing known, a second reply is refused, and neither the phrase nor its token is in anything the sender left, the owner wrote, the drop stored or the logs; no stored file holds the envelope id after the ack. Refused: a record whose `k` is another owner's, a `--fingerprint` pin that differs from the record, no `--doh`, two `v=ns1` records, no record, SERVFAIL; a key address works with no DNS at all. The same loop with the libraries (`resolve`, `seal`, `checkReceipt`, `open`, `sealReply`, `postReply`), and cross checks both ways with the CLI. See [the reply proof](#the-reply-proof). | `@starside-io/nightside-cli`, the image `ghcr.io/starside-io/nightside-drop` (else `cargo install nightside-drop`), the four libraries | `ubuntu-24.04` |
 
-Each workflow in `.github/workflows/` runs on `workflow_dispatch` (input `version`), weekly on Monday, and on a `repository_dispatch` of type `nightside-release` whose `client_payload.version` names the version to test. In `install`, `libraries` and `browsers` the input and the weekly run default to `0.2.0`. In `onion` the `workflow_dispatch` input is required, the weekly run tests `ONION_SCHEDULED_VERSION` at the top of `onion.yml` (`0.2.0`; empty means the weekly run does nothing), and any version older than 0.2 is skipped with a notice. `flaky` works the same way with `FLAKY_SCHEDULED_VERSION` at the top of `flaky.yml`, empty until a 0.3 version is published, and skips any version older than 0.3; its `workflow_dispatch` also takes an optional `seed` to replay a run's faults. The version under test is one value used everywhere; the scripts refuse anything that is not a version number. No secrets are needed: the release proof's attestation check uses the workflow's own read-only token.
+Each workflow in `.github/workflows/` runs on `workflow_dispatch` (input `version`), weekly on Monday, and on a `repository_dispatch` of type `nightside-release` whose `client_payload.version` names the version to test. In `install`, `libraries` and `browsers` the input and the weekly run default to `0.2.0`. In `onion` the `workflow_dispatch` input is required, the weekly run tests `ONION_SCHEDULED_VERSION` at the top of `onion.yml` (`0.2.0`; empty means the weekly run does nothing), and any version older than 0.2 is skipped with a notice. `flaky` works the same way with `FLAKY_SCHEDULED_VERSION` at the top of `flaky.yml`, empty until a 0.3 version is published, and skips any version older than 0.3; its `workflow_dispatch` also takes an optional `seed` to replay a run's faults. `reply` works the same way with `REPLY_SCHEDULED_VERSION` at the top of `reply.yml`, empty until a version with receipts and discovery is published, and skips any version older than 0.4. The version under test is one value used everywhere; the scripts refuse anything that is not a version number. No secrets are needed: the release proof's attestation check uses the workflow's own read-only token.
 
 ## Status
 
@@ -40,6 +41,7 @@ Nightside 0.2.0 was published on 9 December 2026. Against the published 0.2.0, t
 | browsers | Passed, 3 of 3: Chromium, Firefox and WebKit | Passed against 0.1.0 and 0.2.0-rc.1 |
 | onion | Passed, through a real Tor onion service. The drop came from `cargo install nightside-drop`, because the container image package `ghcr.io/starside-io/nightside-drop` was still private, so the image path has not been exercised | Passed against 0.2.0-rc.1 |
 | flaky | Written, not run: it needs a published 0.3 version. A rehearsal with locally built binaries and libraries passed on one Apple Silicon Mac (see [the flaky proof](#rehearsal-results)); it proves nothing about published packages | |
+| reply | Written, not run: it needs a published version with receipts and discovery. A rehearsal with binaries and libraries built from the 0.4 branch passed on one Apple Silicon Mac, except the key address case, which needs 127.0.0.1:443 (see [the reply proof](#rehearsal-results-reply)); it proves nothing about published packages | |
 
 Not shown by any proof:
 
@@ -171,6 +173,77 @@ On one Apple Silicon Mac (macOS, Node 26), 10 December 2026, with the developer 
 
 While the rehearsal was written, the proxy itself was found to cause half-open connections on macOS three ways (closing the listener for a refused window, a reset on accept, and a reset right after writing), each costing the CLI its 120 s per-call timeout. The fault model above is the one that does not. These were faults of the test harness, not of Nightside.
 
+## The reply proof
+
+The 0.4 roadmap item is "send to `tips@domain` with no website, and get an answer back". `proofs/reply/run.mjs` runs the whole loop against a local stand-in for DNS: no real domain, no real resolver, and no request leaves 127.0.0.1.
+
+### The DNS stand-in
+
+`proofs/shared/doh.mjs` is an authoritative answerer for one zone, `example.test` (a reserved name, RFC 2606), behind a DNS over HTTPS front (RFC 8484: `POST /dns-query` with `application/dns-message`, or `GET ?dns=`), in plain Node, on 127.0.0.1. It forwards nothing. It holds TXT records given as character-strings and answers NXDOMAIN for every name it does not hold (NODATA for a name with records only below it, such as `example.test` itself), or SERVFAIL for everything when told to. One port takes TLS with the run's throwaway CA and plain HTTP, told apart by the first byte. Every request is logged: transport, method, content type, the question, the DNSSEC OK bit, the message id, and the rcode and number of answers. The record it serves is the line `nightside descriptor --print-dns` printed, with `LOCAL` and `DOMAIN` filled in as the CLI's README says, so the printed record is part of what is proven.
+
+**The one test-only setting.** The CLI trusts only its bundled roots and has no option to trust another CA, so it reaches the stand-in and the drop through its documented switch `--insecure-plain-http-loopback`: plain HTTP to a loopback host (127.0.0.0/8, `[::1]`, `localhost`) and nothing else. Nothing else is weakened. The libraries use TLS with the run's CA (`NODE_EXTRA_CA_CERTS`).
+
+**No website.** Nothing answers for `example.test`: the zone has no A or AAAA record and no server listens for it. The drop runs on 127.0.0.1 on a port of its own, a different origin from the stand-in. (`d=https://localhost:PORT/v1` would have been a different host name too, but `--print-dns` refuses a single-label host, so the drop is at `127.0.0.1`.)
+
+### What it checks
+
+Rust path, with the CLI from npm and the drop as the published image (else `cargo install nightside-drop`; the log says which), the drop run with `--log`:
+
+- `descriptor --print-dns` prints a TXT line for `LOCAL._nightside.DOMAIN.` with a TTL of 3,600, whose text is exactly `v=ns1; k=<fingerprint>; d=<the drop's address>`.
+- `send --to tips@example.test --doh <stand-in>` with a random message and file. Exit 0, an envelope id on standard output, and ten words on standard error. The words are kept by the script, never printed (every printed line is masked) and never written. The stand-in got exactly one request: `POST`, `application/dns-message`, TXT `tips._nightside.example.test`, message id 0, DNSSEC OK set, and no query for `example.test` or any other name. The drop's log shows the descriptor served and the message taken, and the CLI says it checked the fingerprint against the record's `k`.
+- No file in the sender's folder holds the phrase, any two neighbouring words of it, or the receipt token in bytes or in text form. The token is derived as spec/sealing.md S17 says, and the derivation is checked against the spec's own example first.
+- `receipt` with the words on standard input: `status: held`, `reply: none`.
+- The owner runs `inbox` (message and file byte for byte, `reply-to` written), then `reply` with a random answer and file. Nothing the owner's runs wrote holds the phrase or its token.
+- A fresh folder with nothing but the words and the address: `receipt --out-dir` says `status: acknowledged` and writes the reply's text and file, byte for byte. The CLI writes nothing of a reply whose owner signature does not verify.
+- The phrase with one word changed (to another listed word) gets `status: nothing known`. A second, different reply is refused.
+- The drop's store, after the ack and the reply: no file name or content holds the phrase, its token, or the envelope id (raw, hex or text). The message and index files are gone, and only the receipt and reply files remain, named by the receipt id. The run's logs, which a failed CI run keeps, hold no trace of the phrase either.
+- Trust and failure cases, each a separate `send` against the same rig, judged by the stand-in's log and the drop's log:
+
+| Case | Expected, and checked |
+|---|---|
+| The record's `k` is another owner's | Refused after fetching the descriptor; both fingerprints shown; the drop receives no message |
+| `--fingerprint` differs from the record | Refused before the drop is contacted; both fingerprints shown |
+| No `--doh` | Refused before any request: the stand-in's log stays empty, the drop is not contacted |
+| Two `v=ns1` records | Refused after the one query; the drop is not contacted |
+| No record (NXDOMAIN) | Refused; the drop is not contacted |
+| SERVFAIL | The answer is not used; the drop is not contacted |
+| Key address `ns1:<fingerprint>@127.0.0.1` | Sent, with no DNS at all: the stand-in is asked nothing. A key address has no port, so the descriptor comes from port 443: a second drop with the same descriptor listens on 127.0.0.1:443. The workflow lets the runner's user bind it (`net.ipv4.ip_unprivileged_port_start=443`, on a runner that is thrown away after) |
+
+JavaScript path, the four libraries from the registry in a clean project, with their own stand-in and the JS drop (`createDrop` over `fileStore`) in process, on one port for TLS and plain HTTP:
+
+- `resolve("tips@example.test", { doh })` verifies the descriptor against the record's `k`, with one TXT query over TLS.
+- `seal` draws a receipt for the `tip` profile, and the phrase does not show through `String()` or JSON. `send`, then `checkReceipt` says held.
+- The owner, with the library: `inbox`, `fetchMessage`, `open` (`canReply`, `replyTarget`, the message and file byte for byte), `sealReply`, `postReply`, `ack`. `checkReceipt` then says acknowledged, with the reply verified and equal byte for byte.
+- Cross checks: sent by the library, answered by `nightside inbox` and `nightside reply`, read by `checkReceipt`; sent by `nightside send`, answered by the library, read by `nightside receipt`.
+- The JS drop's store holds none of the three phrases or their tokens.
+
+### What it does not show
+
+- It shows the whole loop against a local stand-in for DNS. It does not show a real domain, a real public resolver, or DNSSEC validation: the stand-in sets no AD bit, and SERVFAIL stands in for a bogus answer.
+- Not a browser: `<nightside-form>` with a key or name address and its receipt checker are not covered.
+- Not Tor. A Tor variant (the name lookup and the drop through `--tor-proxy`) is left out: the lookup would need a DoH server reachable through Tor, either a second onion service in the onion proof's rig or a public resolver through an exit, which breaks the no-network rule. It was not tried, Tor could not be rehearsed on the machine this was written on, and it would add Tor's bootstrap to every run. It is in the checklist below instead.
+- Not the published container image until it can be pulled.
+
+### Doing it for real (by hand)
+
+1. On the owner's machine: `nightside init`, `nightside descriptor --out descriptor.cbor --carrier http=https://DROP-HOST/v1 ... --profile tip --accept tip/v1`, and run a drop with that descriptor on a host you control (not on the domain of the address).
+2. `nightside descriptor --print-dns descriptor.cbor`. Publish the printed line at your DNS provider as `tips._nightside.YOUR-DOMAIN`, for a domain that has no website: no A or AAAA record at all. Check it with `dig TXT tips._nightside.YOUR-DOMAIN`.
+3. On another machine, with a public DNS over HTTPS resolver of your choice: `nightside send --to tips@YOUR-DOMAIN --doh https://RESOLVER/dns-query --message note.txt`. Write down the ten words.
+4. Owner: `nightside inbox --at tips@YOUR-DOMAIN --doh ...`, then `nightside reply --at tips@YOUR-DOMAIN --doh ... --to-message DIR --message answer.txt`.
+5. Sender, later: `nightside receipt --at tips@YOUR-DOMAIN --doh ...`, typing the words. Expect `status: acknowledged` and the answer.
+6. Look at the logs. The resolver's, if it offers one, should show one TXT query per command for `tips._nightside.YOUR-DOMAIN`, and nothing for the domain itself. The drop's (`--log`) should show `descriptor`, `messages`, `inbox`, `ack`, `replies` and `receipts`, with no address, path or token in any line. Note whether the CLI reported the answer validated with DNSSEC (it says so when the resolver sets AD).
+7. With Tor: the same with `--tor-proxy socks5h://127.0.0.1:PORT` and a DoH resolver reachable as an onion service or through an exit, and the drop's `o` address in the record. Check that the run says the lookup went through Tor.
+8. Write down the domain's DNS provider, the resolver, the Nightside version and the result of each step.
+
+### Rehearsal results (reply)
+
+On one Apple Silicon Mac, 10 December 2026, with the developer switches, so it proves nothing about published packages. The binaries were built from `phase-16-build-0.4` of the Nightside repository at commit `aa85896` (exported with `git archive` and built under this repository's `tmp/`; they print `0.2.0`, as that branch's version was not bumped). The libraries were the checkout's `dist` folders, built from the same sources (no file under `packages/` or `crates/` differs from `aa85896`), copied and packed under `tmp/`.
+
+- Rust path: passed. The loop, every check above, and six of the seven failure cases. In 8 s with the JavaScript path, 78 checks in all.
+- The key address case was not rehearsed: macOS does not let an unprivileged process bind 127.0.0.1:443, and binding every interface is not done here. It runs on the Linux runner.
+- JavaScript path: passed, the loop and both cross checks.
+- Not rehearsed: the published CLI, image and libraries, Linux, and GitHub's runners.
+
 ## Running locally
 
 Node 22 or newer, npm, and for each channel the tool it needs. Every run writes only to a new folder under `tmp/` (git-ignored), or under `PROOF_TMP` if set. Set `NIGHTSIDE_VERSION` or pass `--version` to test another version. Local servers bind to `127.0.0.1` on a free port and are stopped by the script that started them.
@@ -239,6 +312,20 @@ NIGHTSIDE_PROOFS_DEV_JS_DIR=/path/to/nightside/packages \
 
 `NIGHTSIDE_PROOFS_DEV_JS_DIR` names a Nightside checkout's `packages/` folder whose `dist` folders are built. The script copies each library's `package.json`, `dist` and licences into the run's folder, points `workspace:*` dependencies at the sibling tarball, packs them there with `npm pack --ignore-scripts`, and installs the tarballs. Nothing is written into the checkout. Like `NIGHTSIDE_PROOFS_DEV_BIN_DIR`, it makes the run a rehearsal that proves nothing about published packages, and no workflow sets it.
 
+### reply
+
+Needs a published version with receipts and discovery. The key address case needs this user to be able to bind 127.0.0.1:443 (on Linux, `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443`); a rehearsal skips it and says so. Nothing leaves 127.0.0.1: the DNS stand-in answers only for `example.test`.
+
+```
+node proofs/reply/run.mjs --version 0.4.0
+node proofs/reply/run.mjs --version 0.4.0 --paths rust
+
+# rehearsal only (proves nothing about published packages)
+NIGHTSIDE_PROOFS_DEV_BIN_DIR=/path/to/nightside/target/release \
+NIGHTSIDE_PROOFS_DEV_JS_DIR=/path/to/nightside/packages \
+  node proofs/reply/run.mjs
+```
+
 ## Dependencies
 
 The proof scripts use built-in Node modules only. The one dev dependency:
@@ -256,16 +343,20 @@ proofs/
   shared/      helpers: running commands, clean npm installs, the scope check,
                the CLI wrapper, the key file reader, TLS certificates, HTTPS hosts,
                ports, background processes and the drop (services.mjs), the
-               fault-injecting proxy (fault-proxy.mjs)
+               fault-injecting proxy (fault-proxy.mjs), the DNS over HTTPS
+               stand-in (doh.mjs)
   install/     roundtrip.mjs, release-archive.mjs
   libraries/   run.mjs (install, then scenario.mjs in a child node)
   browsers/    run.mjs (install, then scenario.mjs in a child node)
   onion/       run.mjs, services.mjs (Tor), nojs.mjs (curl, page checks)
+  reply/       run.mjs (the Rust path and the failure cases), js-scenario.mjs (the
+               JavaScript path, in a child node), phrase.mjs (the receipt phrase:
+               derivation, masking, search)
   flaky/       run.mjs (the Rust path), js-scenario.mjs (the JavaScript path, in a
                child node), data.mjs (seeded source, store search), measure.mjs
                (peak memory with /usr/bin/time)
 .github/workflows/
-  install.yml, libraries.yml, browsers.yml, onion.yml, flaky.yml
+  install.yml, libraries.yml, browsers.yml, onion.yml, flaky.yml, reply.yml
 ```
 
 ## License

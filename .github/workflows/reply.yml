@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# The reply proof: a sender who knows only tips@example.test sends a
+# message and reads the owner's answer, where the domain has no website,
+# only a DNS TXT record (served by a local DNS over HTTPS stand-in) that
+# points at a drop on another origin; with the trust and failure cases,
+# the CLI and the libraries, and cross checks between them
+# (proofs/reply/run.mjs). Needs Nightside 0.4 or later.
+
+name: reply
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nightside version under test (0.4.0 or later)"
+        required: true
+        type: string
+  schedule:
+    - cron: "57 6 * * 1"
+  repository_dispatch:
+    types: [nightside-release]
+
+permissions:
+  contents: read
+
+env:
+  # The version the weekly run tests, set here and only here. While it is
+  # empty, the scheduled run does nothing.
+  REPLY_SCHEDULED_VERSION: ""
+
+jobs:
+  version:
+    name: version under test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - name: Pick the version, or nothing to do
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          GIVEN: ${{ inputs.version || github.event.client_payload.version || '' }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            version="$REPLY_SCHEDULED_VERSION"
+          else
+            version="$GIVEN"
+          fi
+          if [ -z "$version" ]; then
+            echo "::notice::No version to test: REPLY_SCHEDULED_VERSION is empty. Nothing to do."
+            exit 0
+          fi
+          if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The version under test is not a version number."
+            exit 1
+          fi
+          if [ "${BASH_REMATCH[1]}" -eq 0 ] && [ "${BASH_REMATCH[2]}" -lt 4 ]; then
+            echo "::notice::${version} is older than 0.4, which brought receipts, replies and name addresses. Nothing to do."
+            exit 0
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  reply:
+    name: tips@example.test, no website, an answer back
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # One value used everywhere. The script refuses anything that is not
+      # a version number before using it.
+      NIGHTSIDE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Let this user bind 127.0.0.1:443, for the key address case
+        run: |
+          # A key address (ns1:<fingerprint>@host) has no port, so its
+          # descriptor is fetched from port 443. The proof binds a second
+          # drop to 127.0.0.1:443 only; this runner is thrown away after.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+
+      - name: A temp folder for this run
+        run: echo "PROOF_TMP=${RUNNER_TEMP}/proofs" >> "$GITHUB_ENV"
+
+      - name: Name address with no website, receipt, reply, failure cases, libraries
+        run: node proofs/reply/run.mjs
+
+      - name: Keep the stand-in and drop logs of a failed run (they never hold the phrase)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reply-logs
+          path: ${{ runner.temp }}/proofs/reply-*/logs/
+          if-no-files-found: warn
+          retention-days: 14

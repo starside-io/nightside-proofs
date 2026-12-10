@@ -45,16 +45,8 @@ import { parseArgs } from "node:util";
 import { cliFor, DEV_BIN_DIR_VARIABLE, devBinDir, initKey, makeCli } from "../shared/cli.mjs";
 import { bytesEqual, check, fail, run, runMain, step, versionUnderTest, workDir } from "../shared/util.mjs";
 import { checkPasteForm, checkScriptFreePage, curl } from "./nojs.mjs";
-import {
-  checkLoopbackOnly,
-  freePort,
-  getDrop,
-  onionHostname,
-  startDrop,
-  startTor,
-  syntheticOnionHost,
-  waitFor,
-} from "./services.mjs";
+import { checkLoopbackOnly, freePort, getDrop, startDrop, waitFor } from "../shared/services.mjs";
+import { onionHostname, startTor, syntheticOnionHost } from "./services.mjs";
 
 const { values } = parseArgs({
   options: {

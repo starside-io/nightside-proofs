@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+# The flaky proof: a 1 GiB file sent with `nightside send` through a
+# fault-injecting proxy on loopback (resets, truncated answers, stalls,
+# latency, a throughput cap, refused windows), killed twice and resumed,
+# read back with `nightside inbox` through the same faults, byte for byte,
+# with bounded memory and no plaintext on the drop; then a 64 MiB file
+# through the four npm libraries, and cross checks with the CLI
+# (proofs/flaky/run.mjs). Needs Nightside 0.3 or later.
+
+name: flaky
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nightside version under test (0.3.0 or later)"
+        required: true
+        type: string
+      seed:
+        description: "Fault seed to replay (a number from 0 to 4294967295; empty for a new one)"
+        required: false
+        default: ""
+        type: string
+  schedule:
+    - cron: "37 6 * * 1"
+  repository_dispatch:
+    types: [nightside-release]
+
+permissions:
+  contents: read
+
+env:
+  # The version the weekly run tests, set here and only here. While it is
+  # empty, the scheduled run does nothing.
+  FLAKY_SCHEDULED_VERSION: ""
+
+jobs:
+  version:
+    name: version under test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - name: Pick the version, or nothing to do
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          GIVEN: ${{ inputs.version || github.event.client_payload.version || '' }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            version="$FLAKY_SCHEDULED_VERSION"
+          else
+            version="$GIVEN"
+          fi
+          if [ -z "$version" ]; then
+            echo "::notice::No version to test: FLAKY_SCHEDULED_VERSION is empty. Nothing to do."
+            exit 0
+          fi
+          if ! [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The version under test is not a version number."
+            exit 1
+          fi
+          if [ "${BASH_REMATCH[1]}" -eq 0 ] && [ "${BASH_REMATCH[2]}" -lt 3 ]; then
+            echo "::notice::${version} is older than 0.3, which brought uploads. Nothing to do."
+            exit 0
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  flaky:
+    name: 1 GiB through a failing connection
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-24.04
+    # Expected about 20 minutes; see the README.
+    timeout-minutes: 30
+    env:
+      # One value used everywhere. The script refuses anything that is not
+      # a version number before using it.
+      NIGHTSIDE_VERSION: ${{ needs.version.outputs.version }}
+      FLAKY_SEED: ${{ inputs.seed || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: GNU time, for peak memory
+        run: |
+          if [ ! -x /usr/bin/time ]; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends time
+          fi
+          /usr/bin/time --version
+
+      - name: A temp folder for this run, and the disk it is on
+        run: |
+          echo "PROOF_TMP=${RUNNER_TEMP}/proofs" >> "$GITHUB_ENV"
+          df -h "$RUNNER_TEMP"
+
+      - name: 1 GiB through the fault proxy with the CLI, 64 MiB with the libraries
+        run: node proofs/flaky/run.mjs
+
+      - name: Keep the proxy, drop and attempt logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flaky-logs
+          path: ${{ runner.temp }}/proofs/flaky-*/logs/
+          if-no-files-found: warn
+          retention-days: 14

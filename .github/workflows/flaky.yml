@@ -33,7 +33,7 @@ permissions:
 env:
   # The version the weekly run tests, set here and only here. While it is
   # empty, the scheduled run does nothing.
-  FLAKY_SCHEDULED_VERSION: ""
+  FLAKY_SCHEDULED_VERSION: "0.4.0"
 
 jobs:
   version:

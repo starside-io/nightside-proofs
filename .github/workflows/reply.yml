@@ -27,7 +27,7 @@ permissions:
 env:
   # The version the weekly run tests, set here and only here. While it is
   # empty, the scheduled run does nothing.
-  REPLY_SCHEDULED_VERSION: ""
+  REPLY_SCHEDULED_VERSION: "0.4.0"
 
 jobs:
   version:

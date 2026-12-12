@@ -28,7 +28,7 @@ Never a path into the Nightside source tree, never a git dependency. The one exc
 | [flaky](proofs/flaky/) | Nightside 0.3: a 1 GiB file goes from `nightside send` to the drop through a fault-injecting proxy (resets, truncated answers, stalls, latency, a throughput cap, windows where every connection is refused). The sender is killed outright twice and `nightside send --resume` runs until done: the same envelope id every time, the sealed file never written again, one message on the drop, the state directory empty after. `nightside inbox` reads it back through a second proxy with the same faults, rerun until done: SHA-256 and size equal to the source. The store holds no sample of the plaintext, and peak resident memory of every sender and receiver run stays under 256 MiB. Then 64 MiB through the four npm libraries (`sealStream`, `createUpload` and `send()` again after failures; `readMessage` chunk by chunk), WebAssembly memory under 8 MiB, and cross checks library to CLI and CLI to library, all through the proxy. See [the flaky proof](#the-flaky-proof). | `@starside-io/nightside-cli`, the image `ghcr.io/starside-io/nightside-drop` (else `cargo install nightside-drop`), the four libraries | `ubuntu-24.04` |
 | [reply](proofs/reply/) | Nightside 0.4: a sender who knows only `tips@example.test` sends with `nightside send --doh`, where the domain has no website, only the TXT record that `nightside descriptor --print-dns` printed (served by a local DNS over HTTPS stand-in), pointing at a drop on another origin. One TXT query and nothing else for the domain; the descriptor from the drop's origin. `nightside receipt` says held; the owner runs `inbox` and `reply`; a fresh sender folder with only the ten words and the address gets acknowledged and the reply, verified, byte for byte. One word changed gets nothing known, a second reply is refused, and neither the phrase nor its token is in anything the sender left, the owner wrote, the drop stored or the logs; no stored file holds the envelope id after the ack. Refused: a record whose `k` is another owner's, a `--fingerprint` pin that differs from the record, no `--doh`, two `v=ns1` records, no record, SERVFAIL; a key address works with no DNS at all. The same loop with the libraries (`resolve`, `seal`, `checkReceipt`, `open`, `sealReply`, `postReply`), and cross checks both ways with the CLI. See [the reply proof](#the-reply-proof). | `@starside-io/nightside-cli`, the image `ghcr.io/starside-io/nightside-drop` (else `cargo install nightside-drop`), the four libraries | `ubuntu-24.04` |
 
-Each workflow in `.github/workflows/` runs on `workflow_dispatch` (input `version`), weekly on Monday, and on a `repository_dispatch` of type `nightside-release` whose `client_payload.version` names the version to test. In `install`, `libraries` and `browsers` the input and the weekly run default to `0.2.0`. In `onion` the `workflow_dispatch` input is required, the weekly run tests `ONION_SCHEDULED_VERSION` at the top of `onion.yml` (`0.2.0`; empty means the weekly run does nothing), and any version older than 0.2 is skipped with a notice. `flaky` works the same way with `FLAKY_SCHEDULED_VERSION` at the top of `flaky.yml`, empty until a 0.3 version is published, and skips any version older than 0.3; its `workflow_dispatch` also takes an optional `seed` to replay a run's faults. `reply` works the same way with `REPLY_SCHEDULED_VERSION` at the top of `reply.yml`, empty until a version with receipts and discovery is published, and skips any version older than 0.4. The version under test is one value used everywhere; the scripts refuse anything that is not a version number. No secrets are needed: the release proof's attestation check uses the workflow's own read-only token.
+Each workflow in `.github/workflows/` runs on `workflow_dispatch` (input `version`), weekly on Monday, and on a `repository_dispatch` of type `nightside-release` whose `client_payload.version` names the version to test. In `install`, `libraries` and `browsers` the input and the weekly run default to `0.4.0`. In `onion` the `workflow_dispatch` input is required, the weekly run tests `ONION_SCHEDULED_VERSION` at the top of `onion.yml` (`0.4.0`; empty means the weekly run does nothing), and any version older than 0.2 is skipped with a notice. `flaky` works the same way with `FLAKY_SCHEDULED_VERSION` at the top of `flaky.yml` (`0.4.0`), and skips any version older than 0.3; its `workflow_dispatch` also takes an optional `seed` to replay a run's faults. `reply` works the same way with `REPLY_SCHEDULED_VERSION` at the top of `reply.yml` (`0.4.0`), and skips any version older than 0.4. The version under test is one value used everywhere; the scripts refuse anything that is not a version number. No secrets are needed: the release proof's attestation check uses the workflow's own read-only token.
 
 ## Status
 
@@ -42,6 +42,17 @@ Nightside 0.2.0 was published on 9 December 2026. Against the published 0.2.0, t
 | onion | Passed, through a real Tor onion service. The drop came from `cargo install nightside-drop`, because the container image package `ghcr.io/starside-io/nightside-drop` was still private, so the image path has not been exercised | Passed against 0.2.0-rc.1 |
 | flaky | Written, not run: it needs a published 0.3 version. A rehearsal with locally built binaries and libraries passed on one Apple Silicon Mac (see [the flaky proof](#rehearsal-results)); it proves nothing about published packages | |
 | reply | Written, not run: it needs a published version with receipts and discovery. A rehearsal with binaries and libraries built from the 0.4 branch passed on one Apple Silicon Mac, except the key address case, which needs 127.0.0.1:443 (see [the reply proof](#rehearsal-results-reply)); it proves nothing about published packages | |
+
+Nightside 0.4.0 is published (npm, crates.io and the GitHub release; the Homebrew tap still served 0.2.0 and the container image package was still private). On 12 December 2026 the proofs ran against the published 0.4.0 on one Apple Silicon Mac, not yet in CI:
+
+| Proof | Against published 0.4.0, one Mac (12 December 2026) |
+|---|---|
+| install | npm (20 checks), `cargo install nightside-cli` with Rust 1.94.0 (20 checks), and the release archive for `aarch64-apple-darwin` with `SHA256SUMS` and `gh attestation verify` (28 checks): passed. Homebrew not run: the tap serves 0.2.0 |
+| libraries | Passed, 43 checks, Node 26 |
+| browsers | Passed, 78 checks, Chromium, Firefox and WebKit |
+| flaky | Passed, 72 checks in 986 s: 1 GiB through the fault proxy (403 faults, 2 kills, 5 send attempts, 36 inbox runs, peak memory 23.7 MiB sending and 26.6 MiB receiving), the drop from `cargo install nightside-drop`, then 64 MiB with the libraries and both cross checks |
+| reply | Every case passed (54 checks on the Rust path, 37 on the JavaScript path) except the key address case, which needs 127.0.0.1:443 and cannot be bound by an unprivileged process on macOS; it runs on the Linux runner. The drop from `cargo install nightside-drop` |
+| onion | Not run: no Tor on that Mac |
 
 Not shown by any proof:
 
@@ -257,11 +268,11 @@ npm commands in the scripts run with `NPM_CONFIG_USERCONFIG` pointed at the null
 node proofs/install/roundtrip.mjs
 
 # a specific binary, for example an npm global install into a temp prefix
-NPM_CONFIG_USERCONFIG=/dev/null npm install -g --prefix "$PWD/tmp/npm-prefix" @starside-io/nightside-cli@0.2.0
+NPM_CONFIG_USERCONFIG=/dev/null npm install -g --prefix "$PWD/tmp/npm-prefix" @starside-io/nightside-cli@0.4.0
 node proofs/install/roundtrip.mjs --bin "$PWD/tmp/npm-prefix/bin/nightside" --channel npm
 
 # cargo into a temp root
-cargo +1.94.0 install nightside-cli --version 0.2.0 --locked --root "$PWD/tmp/cargo-root"
+cargo +1.94.0 install nightside-cli --version 0.4.0 --locked --root "$PWD/tmp/cargo-root"
 node proofs/install/roundtrip.mjs --bin "$PWD/tmp/cargo-root/bin/nightside" --channel cargo
 
 # the GitHub release archive for this machine (needs gh, logged in or GH_TOKEN)
@@ -290,10 +301,10 @@ On Linux, `npx playwright install --with-deps` also installs the system librarie
 Needs a published 0.2 version, `tor` on PATH (or `--tor PATH`) and curl. On Linux with Docker the drop is the published image; elsewhere it is `cargo install nightside-drop` (Rust 1.94 or newer). Do not point it at a system Tor: the script starts its own two.
 
 ```
-node proofs/onion/run.mjs --version 0.2.0
+node proofs/onion/run.mjs --version 0.4.0
 
 # rehearsal only: local binaries, no Tor (proves nothing about published packages)
-NIGHTSIDE_PROOFS_DEV_BIN_DIR=/path/to/nightside/target/release node proofs/onion/run.mjs --version 0.2.0 --without-tor
+NIGHTSIDE_PROOFS_DEV_BIN_DIR=/path/to/nightside/target/release node proofs/onion/run.mjs --version 0.4.0 --without-tor
 ```
 
 ### flaky
@@ -301,8 +312,8 @@ NIGHTSIDE_PROOFS_DEV_BIN_DIR=/path/to/nightside/target/release node proofs/onion
 Needs a published 0.3 version, `/usr/bin/time` (Linux or macOS) and about 4 GiB free under `tmp/` (or `PROOF_TMP`). On Linux with Docker the drop is the published image; elsewhere `cargo install nightside-drop`. `--size-mib` changes the size of the Rust path (default 1024), `--js-size-mib` and `--cross-size-mib` those of the JavaScript path (64 and 16), `--paths rust` or `--paths js` runs one path, and `--seed N` replays a run.
 
 ```
-node proofs/flaky/run.mjs --version 0.3.0
-node proofs/flaky/run.mjs --version 0.3.0 --seed 1234 --size-mib 64
+node proofs/flaky/run.mjs --version 0.4.0
+node proofs/flaky/run.mjs --version 0.4.0 --seed 1234 --size-mib 64
 
 # rehearsal only: local binaries and built packages (proves nothing about published packages)
 NIGHTSIDE_PROOFS_DEV_BIN_DIR=/path/to/nightside/target/release \

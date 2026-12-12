@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 
 export const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
-/** The version under test: NIGHTSIDE_VERSION, else 0.2.0. */
-export const DEFAULT_VERSION = "0.2.0";
+/** The version under test: NIGHTSIDE_VERSION, else 0.4.0. */
+export const DEFAULT_VERSION = "0.4.0";
 export function versionUnderTest(given) {
   const version = given ?? process.env.NIGHTSIDE_VERSION ?? DEFAULT_VERSION;
   if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {

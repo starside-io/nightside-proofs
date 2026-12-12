@@ -134,7 +134,9 @@ async function main() {
   if (devDir === undefined && !atLeast03(version)) {
     fail(`the flaky proof needs Nightside 0.3 or later; ${version} has no uploads`);
   }
-  const seedText = values.seed ?? process.env.FLAKY_SEED ?? String(randomInt(0, 2 ** 32));
+  // An empty --seed or FLAKY_SEED (a workflow_dispatch with no seed input
+  // passes an empty string) means no seed was given: draw one.
+  const seedText = values.seed || process.env.FLAKY_SEED || String(randomInt(0, 2 ** 32));
   if (!/^\d{1,10}$/.test(seedText) || Number(seedText) >= 2 ** 32) {
     fail(`the seed is a number from 0 to 4294967295, not ${seedText}`);
   }

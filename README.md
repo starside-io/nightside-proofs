@@ -41,7 +41,7 @@ Nightside 0.2.0 was published on 9 December 2026. Against the published 0.2.0, t
 | browsers | Passed, 3 of 3: Chromium, Firefox and WebKit | Passed against 0.1.0 and 0.2.0-rc.1 |
 | onion | Passed, through a real Tor onion service. The drop came from `cargo install nightside-drop`, because the container image package `ghcr.io/starside-io/nightside-drop` was still private, so the image path has not been exercised | Passed against 0.2.0-rc.1 |
 | flaky | Written, not run: it needs a published 0.3 version. A rehearsal with locally built binaries and libraries passed on one Apple Silicon Mac (see [the flaky proof](#rehearsal-results)); it proves nothing about published packages | |
-| reply | Written, not run: it needs a published version with receipts and discovery. A rehearsal with binaries and libraries built from the 0.4 branch passed on one Apple Silicon Mac, except the key address case, which needs 127.0.0.1:443 (see [the reply proof](#rehearsal-results-reply)); it proves nothing about published packages | |
+| reply | Written, not run: it needs a published version with receipts and discovery. A rehearsal with binaries and libraries built from the 0.4 branch passed on one Apple Silicon Mac, except the key address case, which needs a port below 1024 on 127.0.0.1 (see [the reply proof](#rehearsal-results-reply)); it proves nothing about published packages | |
 
 Nightside 0.4.0 is published (npm, crates.io and the GitHub release; the Homebrew tap still served 0.2.0 and the container image package was still private). On 12 December 2026 the proofs ran against the published 0.4.0 on one Apple Silicon Mac, not yet in CI:
 
@@ -51,7 +51,7 @@ Nightside 0.4.0 is published (npm, crates.io and the GitHub release; the Homebre
 | libraries | Passed, 43 checks, Node 26 |
 | browsers | Passed, 78 checks, Chromium, Firefox and WebKit |
 | flaky | Passed, 72 checks in 986 s: 1 GiB through the fault proxy (403 faults, 2 kills, 5 send attempts, 36 inbox runs, peak memory 23.7 MiB sending and 26.6 MiB receiving), the drop from `cargo install nightside-drop`, then 64 MiB with the libraries and both cross checks |
-| reply | Every case passed (54 checks on the Rust path, 37 on the JavaScript path) except the key address case, which needs 127.0.0.1:443 and cannot be bound by an unprivileged process on macOS; it runs on the Linux runner. The drop from `cargo install nightside-drop` |
+| reply | Every case passed (54 checks on the Rust path, 37 on the JavaScript path) except the key address case, which needs a port below 1024 on 127.0.0.1 and cannot bind one as an unprivileged process on macOS; it runs on the Linux runner. The drop from `cargo install nightside-drop` |
 | onion | Not run: no Tor on that Mac |
 
 Not shown by any proof:
@@ -218,7 +218,7 @@ Rust path, with the CLI from npm and the drop as the published image (else `carg
 | Two `v=ns1` records | Refused after the one query; the drop is not contacted |
 | No record (NXDOMAIN) | Refused; the drop is not contacted |
 | SERVFAIL | The answer is not used; the drop is not contacted |
-| Key address `ns1:<fingerprint>@127.0.0.1` | Sent, with no DNS at all: the stand-in is asked nothing. A key address has no port, so the descriptor comes from port 443: a second drop with the same descriptor listens on 127.0.0.1:443. The workflow lets the runner's user bind it (`net.ipv4.ip_unprivileged_port_start=443`, on a runner that is thrown away after) |
+| Key address `ns1:<fingerprint>@127.0.0.1` | Sent, with no DNS at all: the stand-in is asked nothing. A key address has no port, so the descriptor comes from the default port. Under the CLI's test switch, which rewrites `https://` to `http://` for a loopback host, that is port 80 (plain HTTP), not 443: a second drop with the same descriptor listens on 127.0.0.1:80. The workflow lets the runner's user bind it (`net.ipv4.ip_unprivileged_port_start=80`, on a runner that is thrown away after) |
 
 JavaScript path, the four libraries from the registry in a clean project, with their own stand-in and the JS drop (`createDrop` over `fileStore`) in process, on one port for TLS and plain HTTP:
 
@@ -251,7 +251,7 @@ JavaScript path, the four libraries from the registry in a clean project, with t
 On one Apple Silicon Mac, 10 December 2026, with the developer switches, so it proves nothing about published packages. The binaries were built from `phase-16-build-0.4` of the Nightside repository at commit `aa85896` (exported with `git archive` and built under this repository's `tmp/`; they print `0.2.0`, as that branch's version was not bumped). The libraries were the checkout's `dist` folders, built from the same sources (no file under `packages/` or `crates/` differs from `aa85896`), copied and packed under `tmp/`.
 
 - Rust path: passed. The loop, every check above, and six of the seven failure cases. In 8 s with the JavaScript path, 78 checks in all.
-- The key address case was not rehearsed: macOS does not let an unprivileged process bind 127.0.0.1:443, and binding every interface is not done here. It runs on the Linux runner.
+- The key address case was not rehearsed: macOS does not let an unprivileged process bind a port below 1024 on 127.0.0.1, and binding every interface is not done here. It runs on the Linux runner.
 - JavaScript path: passed, the loop and both cross checks.
 - Not rehearsed: the published CLI, image and libraries, Linux, and GitHub's runners.
 
@@ -325,7 +325,7 @@ NIGHTSIDE_PROOFS_DEV_JS_DIR=/path/to/nightside/packages \
 
 ### reply
 
-Needs a published version with receipts and discovery. The key address case needs this user to be able to bind 127.0.0.1:443 (on Linux, `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443`); a rehearsal skips it and says so. Nothing leaves 127.0.0.1: the DNS stand-in answers only for `example.test`.
+Needs a published version with receipts and discovery. The key address case needs this user to be able to bind 127.0.0.1:80 (on Linux, `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80`); a rehearsal skips it and says so. Nothing leaves 127.0.0.1: the DNS stand-in answers only for `example.test`.
 
 ```
 node proofs/reply/run.mjs --version 0.4.0

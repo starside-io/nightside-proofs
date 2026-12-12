@@ -82,12 +82,13 @@ jobs:
           node-version: "26"
           package-manager-cache: false
 
-      - name: Let this user bind 127.0.0.1:443, for the key address case
+      - name: Let this user bind 127.0.0.1:80, for the key address case
         run: |
-          # A key address (ns1:<fingerprint>@host) has no port, so its
-          # descriptor is fetched from port 443. The proof binds a second
-          # drop to 127.0.0.1:443 only; this runner is thrown away after.
-          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+          # A key address (ns1:<fingerprint>@host) has no port. Under the
+          # CLI's test switch, https://127.0.0.1 goes as plain
+          # http://127.0.0.1, port 80. The proof binds a second drop to
+          # 127.0.0.1:80 only; this runner is thrown away after.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=80
 
       - name: A temp folder for this run
         run: echo "PROOF_TMP=${RUNNER_TEMP}/proofs" >> "$GITHUB_ENV"

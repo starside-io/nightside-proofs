@@ -371,31 +371,35 @@ async function rustPath({ version, devDir, cli, doh, work, logs }) {
   });
   await doh.setZone(goodZone);
 
-  // A key address has no port: the descriptor comes from port 443 of the
-  // host. A second drop with the same descriptor listens on 127.0.0.1:443
-  // when the system lets this user bind it (the workflow allows it on the
-  // runner); the message then goes to the descriptor's own address.
-  const can443 = await new Promise((done) => {
+  // A key address has no port: the descriptor comes from the default port
+  // of https://127.0.0.1. Under the CLI's test switch, which turns
+  // https://{rest} into http://{rest} for a loopback host, that is port 80
+  // (plain HTTP), not 443. A second drop with the same descriptor listens
+  // on 127.0.0.1:80 when the system lets this user bind it (the workflow
+  // allows it on the runner); the message then goes to the descriptor's
+  // own address.
+  const KEY_PORT = 80;
+  const canBind = await new Promise((done) => {
     const s = createServer();
     s.once("error", (e) => done(e.code));
-    s.listen(443, "127.0.0.1", () => s.close(() => done("ok")));
+    s.listen(KEY_PORT, "127.0.0.1", () => s.close(() => done("ok")));
   });
-  if (can443 === "ok") {
-    const keyStore = join(work, "drop-443-store");
-    const keyDrop = startDrop({ drop, descriptor, store: keyStore, port: 443, logs, args: ["--log"], logName: "drop-443.log" });
+  if (canBind === "ok") {
+    const keyStore = join(work, "drop-80-store");
+    const keyDrop = startDrop({ drop, descriptor, store: keyStore, port: KEY_PORT, logs, args: ["--log"], logName: "drop-80.log" });
     cleanups.push(() => keyDrop.stop());
-    await waitFor(keyDrop.output, /listening 127\.0\.0\.1:443\n/, 60_000, "the port 443 drop's start lines", keyDrop.alive);
+    await waitFor(keyDrop.output, /listening 127\.0\.0\.1:80\n/, 60_000, "the port 80 drop's start lines", keyDrop.alive);
     await attempt("key address, no DNS", undefined, ["--to", `ns1:${fingerprint}@127.0.0.1`], (o) => {
       check(o.r.status === 0, `send to ns1:<fingerprint>@127.0.0.1: sent (${show(o.r)})`);
       check(o.asked.length === 0, "the stand-in was not asked anything");
-      check(/descriptor 200/.test(keyDrop.output()), "the descriptor came from 127.0.0.1:443");
+      check(/descriptor 200/.test(keyDrop.output()), "the descriptor came from 127.0.0.1, the key address's host");
       check(o.messages === 1, "the message reached the drop at the descriptor's address");
     });
   } else if (rehearsal) {
-    console.log(`  --  key address: cannot bind 127.0.0.1:443 here (${can443}); not rehearsed`);
-    results.push(`key address, no DNS: NOT REHEARSED (127.0.0.1:443 not bindable: ${can443})`);
+    console.log(`  --  key address: cannot bind 127.0.0.1:${KEY_PORT} here (${canBind}); not rehearsed`);
+    results.push(`key address, no DNS: NOT REHEARSED (127.0.0.1:${KEY_PORT} not bindable: ${canBind})`);
   } else {
-    fail(`the key address case needs 127.0.0.1:443 (${can443}); the workflow allows it with net.ipv4.ip_unprivileged_port_start`);
+    fail(`the key address case needs 127.0.0.1:${KEY_PORT} (${canBind}); the workflow allows it with net.ipv4.ip_unprivileged_port_start`);
   }
 }
 
